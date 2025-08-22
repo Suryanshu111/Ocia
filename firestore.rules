@@ -1,0 +1,76 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper Functions
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isTherapist() {
+      return exists(/databases/$(database)/documents/therapists/$(request.auth.uid));
+    }
+    
+    function isPatient() {
+      return exists(/databases/$(database)/documents/patients/$(request.auth.uid));
+    }
+
+    // Collection: users (for admins)
+    match /users/{userId} {
+      allow read, write: if isAdmin() || request.auth.uid == userId;
+    }
+
+    // Collection: therapists
+    match /therapists/{therapistId} {
+      // Public users can GET an approved therapist's profile.
+      allow get: if resource.data.status == 'approved' || isTherapist() || isAdmin();
+      
+      // Allow public listing of APPROVED therapists, and any listing for logged-in users.
+      allow list: if request.query.where.status == 'approved' || request.auth != null;
+
+      // Only an admin can create/update/delete therapist profiles.
+      allow write: if isAdmin();
+      // A therapist can update their own profile.
+      allow update: if request.auth.uid == therapistId;
+    }
+
+    // Collection: patients
+    match /patients/{patientId} {
+      // A patient can manage their own document. An admin can manage any patient.
+      allow read, write: if request.auth.uid == patientId || isAdmin();
+    }
+
+    // Collection: posts (for blog)
+    match /posts/{postId} {
+      // Anyone can read blog posts.
+      allow get, list: if true;
+      // Only admins can write/delete blog posts.
+      allow write: if isAdmin();
+    }
+    
+    // Collection: appointments
+    match /appointments/{appointmentId} {
+        allow create: if isPatient();
+        allow read, list: if request.auth.uid == resource.data.patientId || request.auth.uid == resource.data.therapistId || isAdmin();
+        allow update: if request.auth.uid == resource.data.therapistId || isAdmin();
+    }
+
+    // Collection: chats
+    match /chats/{chatId} {
+        allow read, write: if request.auth.uid in resource.data.members;
+
+        match /messages/{messageId} {
+            allow read, create: if request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+            allow update: if request.auth.uid == resource.data.receiverId;
+        }
+    }
+    
+    // Collection: evaluations
+    match /evaluations/{evalId} {
+        allow create: if true; // Anyone can submit an evaluation form
+        allow read, list, update, delete: if isAdmin(); // Only admins can manage them
+    }
+  }
+}

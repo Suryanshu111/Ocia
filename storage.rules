@@ -1,0 +1,27 @@
+
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Allow public read access to all files
+    match /{allPaths=**} {
+      allow read: if true;
+    }
+    
+    // Only allow authenticated users to write to storage
+    // Further restrictions can be added for specific paths
+    match /blog-images/{fileName} {
+        allow write: if request.auth != null; // Typically only admins, but let's keep it simple
+    }
+
+    match /profile-pictures/{userId} {
+        allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /chat_attachments/{chatId}/{fileName} {
+        allow write: if request.auth != null && request.auth.uid in chatId.split('_');
+    }
+
+  }
+}
